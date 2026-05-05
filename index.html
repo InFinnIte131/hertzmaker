@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hertz Frequency Maker</title>
+<style>
+    body {
+        margin: 0;
+        font-family: 'Segoe UI', sans-serif;
+        background: linear-gradient(180deg, #0b0a12, #090812);
+        color: #e6e6f0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 50px 20px;
+    }
+
+    h1 {
+        margin-bottom: 25px;
+        font-weight: 400;
+        letter-spacing: 1px;
+        color: #c084fc;
+    }
+
+    #oscilloscope {
+        background: #05040a;
+        border: 1px solid #2a2438;
+        border-radius: 18px;
+        width: 900px;
+        height: 260px;
+        margin-bottom: 35px;
+        box-shadow: 0 0 40px rgba(128, 0, 255, 0.15);
+    }
+
+    .top-controls {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+
+    button {
+        padding: 12px 26px;
+        border: none;
+        border-radius: 14px;
+        background: #7c3aed;
+        color: white;
+        cursor: pointer;
+        font-size: 15px;
+        transition: all 0.2s ease;
+    }
+
+    button:hover {
+        background: #8b5cf6;
+        transform: translateY(-1px);
+    }
+
+    #playToggle {
+        background: #9333ea;
+    }
+
+    .preset {
+        background: #1e1b2e;
+    }
+
+    .controls {
+        width: 900px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        margin-bottom: 25px;
+    }
+
+    .tab {
+        background: #14121f;
+        border: 1px solid #2a2438;
+        border-radius: 18px;
+        padding: 22px;
+        position: relative;
+        box-shadow: inset 0 0 12px rgba(0,0,0,0.4);
+    }
+
+    .tab input[type="number"] {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        width: 95px;
+        background: #0c0a14;
+        color: #c084fc;
+        border: 1px solid #2a2438;
+        border-radius: 8px;
+        text-align: center;
+        font-size: 14px;
+        padding: 4px;
+    }
+
+    .slider {
+        width: 100%;
+        margin-top: 25px;
+    }
+
+    .amp {
+        margin-top: 10px;
+    }
+
+    .add-btn {
+        background: #2a2438;
+    }
+
+</style>
+</head>
+<body>
+
+<h1>Hertz Frequency Maker</h1>
+<canvas id="oscilloscope"></canvas>
+
+<div class="top-controls">
+    <button id="playToggle" onclick="togglePlay()">Play (Space)</button>
+    <button class="preset" onclick="loadPreset([440,480])">Phone Call</button>
+    <button class="preset" onclick="loadPreset([853,960])">Broadcast Alarm</button>
+</div>
+
+<div class="controls" id="tabs"></div>
+
+<button class="add-btn" onclick="addTab()">Add Frequency</button>
+
+<script>
+let audioCtx;
+let oscillators = [];
+let gains = [];
+let analyser;
+let isPlaying = false;
+
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 4096;
+    }
+}
+
+let canvas = document.getElementById("oscilloscope");
+let ctx = canvas.getContext("2d");
+
+function drawOscilloscope() {
+    requestAnimationFrame(drawOscilloscope);
+    if (!analyser) return;
+
+    let bufferLength = analyser.fftSize;
+    let dataArray = new Uint8Array(bufferLength);
+    analyser.getByteTimeDomainData(dataArray);
+
+    ctx.fillStyle = "#05040a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#120f1f";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 60) {
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 50) {
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#c084fc";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+
+    let sliceWidth = canvas.width / bufferLength;
+    let x = 0;
+
+    for (let i = 0; i < bufferLength; i += 2) {
+        let v = dataArray[i] / 128.0;
+        let y = v * canvas.height / 2;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        x += sliceWidth * 2;
+    }
+
+    ctx.stroke();
+}
+
+function addTab(freq = 440) {
+    let container = document.getElementById("tabs");
+    let tab = document.createElement("div");
+    tab.className = "tab";
+
+    let input = document.createElement("input");
+    input.type = "number";
+    input.value = freq;
+    input.min = 0;
+    input.max = 2000;
+
+    let slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = 0;
+    slider.max = 2000;
+    slider.value = freq;
+    slider.className = "slider";
+
+    let amp = document.createElement("input");
+    amp.type = "range";
+    amp.min = 0;
+    amp.max = 1;
+    amp.step = 0.01;
+    amp.value = 0.3;
+    amp.className = "slider amp";
+
+    slider.oninput = () => input.value = slider.value;
+    input.oninput = () => slider.value = input.value;
+
+    let removeBtn = document.createElement("button");
+    removeBtn.textContent = "Remove";
+    removeBtn.style.marginTop = "15px";
+    removeBtn.onclick = () => container.removeChild(tab);
+
+    tab.appendChild(input);
+    tab.appendChild(slider);
+    tab.appendChild(amp);
+    tab.appendChild(removeBtn);
+
+    container.appendChild(tab);
+}
+
+function startSound() {
+    initAudio();
+
+    let tabs = document.querySelectorAll(".tab");
+
+    tabs.forEach(tab => {
+        let freq = tab.querySelector("input").value;
+        let ampVal = tab.querySelector(".amp").value;
+
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+
+        osc.frequency.value = freq;
+        gain.gain.value = ampVal;
+
+        osc.connect(gain);
+        gain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+
+        osc.start();
+        oscillators.push(osc);
+        gains.push(gain);
+    });
+}
+
+function stopSound() {
+    oscillators.forEach(o => o.stop());
+    oscillators = [];
+    gains = [];
+}
+
+function togglePlay() {
+    let btn = document.getElementById("playToggle");
+
+    if (!isPlaying) {
+        startSound();
+        btn.textContent = "Stop (Space)";
+    } else {
+        stopSound();
+        btn.textContent = "Play (Space)";
+    }
+
+    isPlaying = !isPlaying;
+}
+
+// SPACE works immediately now (initializes audio on first press)
+document.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+        e.preventDefault();
+        togglePlay();
+    }
+});
+
+function loadPreset(freqs) {
+    document.getElementById("tabs").innerHTML = "";
+    freqs.forEach(f => addTab(f));
+}
+
+addTab(440);
+drawOscilloscope();
+</script>
+
+</body>
+</html>
